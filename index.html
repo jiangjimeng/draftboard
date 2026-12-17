@@ -19,7 +19,46 @@ and writes the macro plan. Original archetype names, no game assets; GRID data o
 <button id="report">Generate scouting report</button><button id="copy">Copy markdown</button>
 <pre id="out">Pick teams, then generate the report.</pre>
 <script type="module">
-import {ARCHETYPES,exportMarkdown} from './core.mjs';
+// LoL Macro Scouting & Draft core (fictional archetypes, original names — no Riot assets).
+const ARCHETYPES=[
+ {id:"engage-tank",role:"Top",engage:9,scaling:5,damage:"mixed",wave:5},
+ {id:"split-duelist",role:"Top",engage:3,scaling:8,damage:"physical",wave:8},
+ {id:"early-ganker",role:"Jungle",engage:8,scaling:4,damage:"physical",wave:4},
+ {id:"scaling-carry-jg",role:"Jungle",engage:4,scaling:9,damage:"magic",wave:6},
+ {id:"burst-mage",role:"Mid",engage:5,scaling:7,damage:"magic",wave:7},
+ {id:"roam-assassin",role:"Mid",engage:6,scaling:5,damage:"physical",wave:5},
+ {id:"hyper-carry",role:"ADC",engage:2,scaling:10,damage:"physical",wave:7},
+ {id:"utility-adc",role:"ADC",engage:6,scaling:6,damage:"mixed",wave:8},
+ {id:"hook-support",role:"Support",engage:10,scaling:4,damage:"mixed",wave:3},
+ {id:"enchanter",role:"Support",engage:3,scaling:8,damage:"magic",wave:4},
+];
+function scoreComp(picks){
+  const team=picks.map(id=>ARCHETYPES.find(a=>a.id===id)).filter(Boolean);
+  const avg=k=>team.length?team.reduce((s,a)=>s+a[k],0)/team.length:0;
+  const dmg={physical:0,magic:0,mixed:0}; team.forEach(a=>dmg[a.damage]++);
+  const warnings=[];
+  if(team.length>=3&&avg("engage")<4)warnings.push("Low engage — comp cannot force fights; draft a pick tool or play for scaling.");
+  if(team.length>=3&&avg("scaling")<5)warnings.push("Falls off late — must snowball early objectives.");
+  if(team.length>=4&&(dmg.physical===0||dmg.magic===0)&&dmg.mixed<2)warnings.push("Single damage profile — enemy itemizes one resistance.");
+  if(team.length>=3&&avg("wave")<5)warnings.push("Weak waveclear — siege defense will bleed plates.");
+  const roles=new Set(team.map(a=>a.role));
+  if(team.length===5&&roles.size<5)warnings.push("Duplicate role — check lane assignments.");
+  return {engage:+avg("engage").toFixed(1),scaling:+avg("scaling").toFixed(1),waveclear:+avg("wave").toFixed(1),
+          damage:dmg,warnings,overall:team.length?+((avg("engage")+avg("scaling")+avg("wave"))/3).toFixed(1):0};
+}
+function macroPlan(comp){
+  const early=comp.scaling>=7?"Play safe early: concede first drake if lanes lack prio, scale to 2 items."
+    :"Force early skirmishes around first drake/herald — your comp spikes before theirs.";
+  return ["0–14m: "+early,
+    comp.engage>=6?"14–25m: group for picks before objectives; engage tool leads, carry follows.":"14–25m: avoid 5v5, trade sides, use waveclear to stall.",
+    comp.scaling>=7?"25m+: front-to-back teamfights, protect the hyper-scaling carry.":"25m+: end before scaling gap closes — Baron on pick, don't flip late fights."];
+}
+function exportMarkdown(blue,red,notes=""){
+  const b=scoreComp(blue),r=scoreComp(red);
+  const dmg=s=>`physical ${s.damage.physical} / magic ${s.damage.magic} / mixed ${s.damage.mixed}`;
+  return `# Draft scouting report\n\nBlue overall ${b.overall} (engage ${b.engage}, scaling ${b.scaling}, wave ${b.waveclear}; damage ${dmg(b)})\nRed overall ${r.overall} (engage ${r.engage}, scaling ${r.scaling}, wave ${r.waveclear}; damage ${dmg(r)})\n\n## Blue warnings\n${b.warnings.map(x=>"- "+x).join("\n")||"- none"}\n\n## Red warnings\n${r.warnings.map(x=>"- "+x).join("\n")||"- none"}\n\n## Macro plan (blue)\n${macroPlan(b).map(x=>"- "+x).join("\n")}\n\n## Macro plan (red)\n${macroPlan(r).map(x=>"- "+x).join("\n")}\n\n## Coach notes\n${notes||"(none)"}\n`;
+}
+
 const roles=['Top','Jungle','Mid','ADC','Support'];
 for(const side of ['blue','red']){document.getElementById(side).innerHTML=roles.map(r=>
  `<label>${r}<select data-side="${side}">${ARCHETYPES.filter(a=>a.role===r).map((a,i)=>`<option value="${a.id}"${side==='red'&&i===1?' selected':''}>${a.id}</option>`).join('')}</select></label>`).join('');}
